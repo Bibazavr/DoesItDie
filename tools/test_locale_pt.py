@@ -29,10 +29,11 @@ def chunk(start_marker, end_marker):
 
 
 lua = lua51.LuaRuntime(unpack_returned_tuples=True)
-track, locale = lua.execute("\n".join([
+track, locale, is_wrack, wrack_speeds = lua.execute("\n".join([
     LOCALE_PRELUDE,
     "local function isSecret(v) return false end",
-    chunk("local DEFAULT_TICK_INTERVAL", "local TICK_MATCH_WINDOW"),
+    # Up to the name-keyed tables: PROJECTILE_DOTS is among them, and NAME_TABLES stops at a missing one.
+    chunk("local DEFAULT_TICK_INTERVAL", "-- Tick intervals that differ"),
     chunk("-- Tick intervals that differ", "-- User options"),
     chunk("local function schoolFromWords",
           "---------------------------------------------------------------------------\n-- DoT tracking"),
@@ -41,13 +42,14 @@ track, locale = lua.execute("\n".join([
     return function(name, desc, comboPoints)
         if IGNORED_SPELLS[name] then return "ignored (list)" end
         local total, school, duration, stated = parseDot(desc, comboPoints)
+        if not total and WRACK.is(nil, name) then total, school, duration, stated = WRACK.read(desc) end
         if not total then return "not tracked" end
         local interval = stated or KNOWN_TICK_INTERVALS[name] or DEFAULT_TICK_INTERVAL
         school = SCHOOL_BY_NAME[name] or school
         local ticks = math.max(1, math.floor(duration / interval + 0.5))
         return string.format("%d dmg, school %d, %gs, every %gs -> %d ticks of %.1f",
             total, school, duration, interval, ticks, total / ticks)
-    end, ns.locale
+    end, ns.locale, function(name) return WRACK.is(nil, name) end, WRACK_SPEEDS
     """,
 ]))
 
@@ -189,6 +191,10 @@ CASES = [
     (13813, 'Armadilha Explosiva',
      'Coloca uma armadilha de Fogo que explode quando um inimigo se aproxima, causando 105 para 135 de dano de Fogo e mais 150 de dano de Fogo ao longo de 20 s a todos em um raio de 10 m. A armadilha persiste por 1 min. Só pode haver uma armadilha de Fogo ativa de cada vez.',
      None, 'ignored (list)'),
+    # Wrack (Forever warlock talent, a channel): read by WRACK.read, as onPlayerCast does for it.
+    (1316697, 'Destruição',
+     'Dilacera o alvo de dentro para fora por 6 s, causando 60 de dano de Sombra a cada 1 s. Durante a canalização, aumenta em 100% a frequência com que seus efeitos de Sifão de Vida, Corrupção e Ruína da Agonia no alvo causam dano periódico.',
+     None, '360 dmg, school 32, 6s, every 1s -> 6 ticks of 60.0'),
 ]
 
 # Combo points and finishers the cases above don't cover.
@@ -198,6 +204,10 @@ EXTRA = [
     ('no combo line (Corruption)', locale.comboPointsAwarded('Corrompe o alvo, causando 40 de dano de Sombra ao longo de 12 s.'), None),
     ('finisher (Rip)', locale.isFinisher('Golpe final que causa dano ao longo do tempo. O dano aumenta em função dos pontos de combo e do seu Poder de Ataque:\n \xa0 1 ponto: 44 de dano ao longo de 12 s.\n \xa0 2 pontos: 71 de dano ao longo de 12 s.\n \xa0 3 pontos: 97 de dano ao longo de 12 s.\n \xa0 4 pontos: 124 de dano ao longo de 12 s.\n \xa0 5 pontos: 150 de dano ao longo de 12 s.'), True),
     ('not a finisher (Rake)', locale.isFinisher('Estraçalha o alvo, causando 23 de dano e mais 48 de dano ao longo de 9 s. Concede 1 ponto de combo.'), False),
+    ('Wrack named Destruição', is_wrack('Destruição'), True),
+    ('Wrack speeds up Sifão de Vida', wrack_speeds['Sifão de Vida'], True),
+    ('Wrack speeds up Corrupção', wrack_speeds['Corrupção'], True),
+    ('Wrack speeds up Ruína da Agonia', wrack_speeds['Ruína da Agonia'], True),
 ]
 
 if __name__ == "__main__":

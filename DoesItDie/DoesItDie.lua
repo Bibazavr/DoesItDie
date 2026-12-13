@@ -209,8 +209,13 @@ local TALENT = {
 -- the duration doesn't change, so they tick more often. Those extra ticks aren't counted (they match no DoT), so the
 -- marker runs a little low during Wrack, but the damage meter has them: a combat where Wrack was channeled on their
 -- mob doesn't teach them a size (meterSkipReason), or they'd learn high and call kills early.
-local WRACK = { ["Wrack"] = true }
-local WRACK_SPEEDS = { ["Siphon Life"] = true, ["Corruption"] = true, ["Bane of Agony"] = true }
+-- Wrack is known by its spell ID (Forever's, from Wowhead: 1316697) or by name: `names` is a name-keyed table, so it
+-- also answers to every language's name and the client's own name for the ID (Locale.lua's SPELL_IDS). Only the
+-- English tooltip is read by parseDot; WRACK.read reads it in any language (after parseDot below).
+local WRACK = { ids = { [1316697] = true }, names = { ["Wrack"] = true } }
+-- "Curse of Agony" too: the client's name for spell 980 (Forever's Bane of Agony) is added under that key.
+local WRACK_SPEEDS = { ["Siphon Life"] = true, ["Corruption"] = true, ["Bane of Agony"] = true,
+    ["Curse of Agony"] = true }
 -- An amplifier on a mob with none of our DoTs that hasn't been watched this long is let go early (see housekeep).
 local AMP_UNSEEN_SECONDS = 30
 
@@ -239,7 +244,7 @@ local DEATH_MARK = {
 -- The name-keyed tables also answer to the names of every registered language, and on ADDON_LOADED to the names
 -- this client reports for them (Locale.lua).
 local NAME_TABLES = { KNOWN_TICK_INTERVALS, TICK_SHAPES, SCHOOL_BY_NAME, IGNORED_SPELLS, PROJECTILE_DOTS, TRAP_DOTS,
-    STACKING_DOTS, BREAKABLE_ROOTS, GRASP.spells, DAMAGE_AMPLIFIERS, HEMORRHAGE_AFFECTS, WRACK, WRACK_SPEEDS,
+    STACKING_DOTS, BREAKABLE_ROOTS, GRASP.spells, DAMAGE_AMPLIFIERS, HEMORRHAGE_AFFECTS, WRACK.names, WRACK_SPEEDS,
     DEATH_MARK.names, DEATH_MARK.doubled,
     DAMAGE_AMPLIFIERS["Kidney Shot"].affects, TALENT.list[2].counts, TALENT.list[2].affects, TALENT.list[4].triggers,
     TALENT.casts, TALENT.casts["Amplify Curse"].nextCast, TALENT.casts["Amplify Curse"].boosts }
@@ -527,6 +532,37 @@ local function parseDot(desc, comboPoints)
     end
     -- Not English DoT wording: try the registered languages (Locale.lua).
     return ns.locale.parseDot(original, comboPoints or 5)
+end
+
+function WRACK.is(spellID, name)
+    if spellID and not isSecret(spellID) and WRACK.ids[spellID] then return true end
+    return type(name) == "string" and not isSecret(name) and WRACK.names[name] == true
+end
+
+-- Wrack's tooltip in any language, when parseDot can't read it (issue #80; German client, CurseForge 2026-12-13):
+-- every language names the same three numbers, in different orders, plus the 100% speed-up:
+--   "for 6 sec, inflicting 60 Shadow damage every 1 sec" (English), "6 Sek. lang ... alle 1 Sek. 60 Schattenschaden"
+--   (German), "60 ед. урона ... раз в 1 сек. в течение 6 сек." (Russian), "在6秒内每1秒造成 60点暗影伤害" (Chinese).
+-- Percentages are left out; of the first three numbers left, the smallest is the interval, the largest the damage
+-- per tick and the other the duration. Wrack is Shadow. Same returns as parseDot.
+function WRACK.read(desc)
+    if type(desc) ~= "string" or isSecret(desc) then return nil end
+    -- Digit groups ("1,200", "1.200", "1 200", no-break spaces) are joined first.
+    for _, sep in ipairs({ ",", "%.", " ", "\194\160", "\226\128\175" }) do
+        desc = desc:gsub("(%d)" .. sep .. "(%d%d%d)%f[^%d]", "%1%2")
+    end
+    local numbers = {}
+    for number, after in desc:gmatch("(%d+)([^%d]?[^%d]?[^%d]?[^%d]?)") do
+        -- "100%", "100 %", "100\194\160%" and the full-width "100％" are the speed-up, not a number we want.
+        local rest = after:gsub("^ ", ""):gsub("^\194\160", ""):gsub("^\226\128\175", "")
+        if not (rest:find("^%%") or rest:find("^\239\188\133")) then table.insert(numbers, tonumber(number)) end
+        if #numbers == 3 then break end
+    end
+    if #numbers < 3 then return nil end
+    table.sort(numbers)
+    local every, lasts, perTick = numbers[1], numbers[2], numbers[3]
+    if every <= 0 or lasts < every then return nil end
+    return perTick * math.floor(lasts / every + 0.5), SCHOOL_MASKS.Shadow, lasts, every
 end
 
 -- The upfront hit of a spell that also leaves a DoT: the damage named before the DoT's own clause, averaged for a
@@ -1382,13 +1418,13 @@ local function wrackDoubt(dot, key, now)
                 tostring(key)))
         end
     end
-    if WRACK[dot.name] then
+    if WRACK.is(dot.spellID, dot.name) then
         for name, other in pairs(dots) do
             if WRACK_SPEEDS[name] and other.expiresAt > now then mark(other) end
         end
     elseif WRACK_SPEEDS[dot.name] then
         for name, other in pairs(dots) do
-            if WRACK[name] and other.expiresAt > now and not other.avoided then mark(dot) end
+            if WRACK.is(other.spellID, name) and other.expiresAt > now and not other.avoided then mark(dot) end
         end
     end
 end
@@ -2177,6 +2213,7 @@ local function onPlayerCast(spellID, castGUID)
     end
     -- Unknown points: parse the lowest entry (errs low), and don't use or teach learned tick sizes.
     local total, school, duration, statedInterval = parseDot(desc, comboPoints or 1)
+    if not total and WRACK.is(spellID, name) then total, school, duration, statedInterval = WRACK.read(desc) end
     if not total then
         if not isSecret(desc) and ns.locale.shouldLogUnread(spellID, desc) then
             trace(string.format("NOT READ %s (id %d): %s", name, spellID, desc))

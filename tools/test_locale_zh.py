@@ -30,10 +30,11 @@ def chunk(start_marker, end_marker):
 
 
 lua = lua51.LuaRuntime(unpack_returned_tuples=True)
-track, locale = lua.execute("\n".join([
+track, locale, is_wrack, wrack_speeds = lua.execute("\n".join([
     LOCALE_PRELUDE,
     "local function isSecret(v) return false end",
-    chunk("local DEFAULT_TICK_INTERVAL", "local TICK_MATCH_WINDOW"),
+    # Up to the name-keyed tables: PROJECTILE_DOTS is among them, and NAME_TABLES stops at a missing one.
+    chunk("local DEFAULT_TICK_INTERVAL", "-- Tick intervals that differ"),
     chunk("-- Tick intervals that differ", "-- User options"),
     chunk("local function schoolFromWords",
           "---------------------------------------------------------------------------\n-- DoT tracking"),
@@ -42,13 +43,14 @@ track, locale = lua.execute("\n".join([
     return function(name, desc, comboPoints)
         if IGNORED_SPELLS[name] then return "ignored (list)" end
         local total, school, duration, stated = parseDot(desc, comboPoints)
+        if not total and WRACK.is(nil, name) then total, school, duration, stated = WRACK.read(desc) end
         if not total then return "not tracked" end
         local interval = stated or KNOWN_TICK_INTERVALS[name] or DEFAULT_TICK_INTERVAL
         school = SCHOOL_BY_NAME[name] or school
         local ticks = math.max(1, math.floor(duration / interval + 0.5))
         return string.format("%d dmg, school %d, %gs, every %gs -> %d ticks of %.1f",
             total, school, duration, interval, ticks, total / ticks)
-    end, ns.locale
+    end, ns.locale, function(name) return WRACK.is(nil, name) end, WRACK_SPEEDS
     """,
 ]))
 
@@ -331,6 +333,13 @@ CASES = [
     (8045, '地震術',
      '立即以震撼性的力量攻擊目標，對其造成57到62點自然傷害，並打斷敵人施法，使其在2秒內不能施放同系法術。產生大量威脅值。',
      None, 'not tracked'),
+    # Wrack (Forever warlock talent, a channel): read by WRACK.read, as onPlayerCast does for it.
+    (1316697, '折磨',
+     '从内部撕裂目标，在6秒内每1秒造成 60点暗影伤害。引导期间，你施加在目标身上的生命虹吸、腐蚀术和痛苦灾祸造成周期性伤害的频率提高100%。',
+     None, '360 dmg, school 32, 6s, every 1s -> 6 ticks of 60.0'),
+    (1316697, '折磨',
+     '從內部撕裂目標，在6秒內每1秒造成 60點暗影傷害。引導期間，你施加在目標身上的生命虹吸、腐蝕術和痛苦災禍造成週期性傷害的頻率提高100%。',
+     None, '360 dmg, school 32, 6s, every 1s -> 6 ticks of 60.0'),
 ]
 
 # Combo points and finishers the cases above don't cover.
@@ -345,6 +354,12 @@ EXTRA = [
     ('finisher (Rip)', locale.isFinisher('終結技，使目標在一段時間內受到持續傷害。傷害將根據連擊點數和攻擊強度決定：\n1點：12秒內44點傷害。\n2點：12秒內71點傷害。\n3點：12秒內97點傷害。\n4點：12秒內124點傷害。\n5點：12秒內150點傷害。'), True),
     ('not a finisher (Rake)', locale.isFinisher('对目标造成23点伤害，并在9秒内造成总计48点额外伤害。奖励1个连击点数。'), False),
     ('not a finisher (Rake)', locale.isFinisher('對目標造成23點傷害，並在9秒內造成總計48點額外傷害。獎勵1個連擊點數。'), False),
+    ('Wrack named 折磨', is_wrack('折磨'), True),
+    ('Wrack speeds up 生命虹吸', wrack_speeds['生命虹吸'], True),
+    ('Wrack speeds up 腐蚀术', wrack_speeds['腐蚀术'], True),
+    ('Wrack speeds up 痛苦灾祸', wrack_speeds['痛苦灾祸'], True),
+    ('Wrack speeds up 腐蝕術', wrack_speeds['腐蝕術'], True),
+    ('Wrack speeds up 痛苦災禍', wrack_speeds['痛苦災禍'], True),
 ]
 
 if __name__ == "__main__":

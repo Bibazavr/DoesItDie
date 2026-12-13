@@ -116,6 +116,20 @@ local SPELLS = {
     [29] = { "Drain Soul", "Drains the soul of the target, causing 420 Shadow damage over 15 sec." },
     -- Forever's Wrack since a hotfix (foreverchanges.pro, 2026-12-02): the duration comes first.
     [43] = { "Wrack", "Tears the target apart from within for 6 sec, inflicting 60 Shadow damage every 1 sec. While channeling, your Siphon Life, Corruption, and Bane of Agony effects on the target deal their periodic damage 100% faster." },
+    -- Wrack on other clients (Forever's tooltips from Wowhead, spell 1316697): by its real ID (German), and by name
+    -- alone under other IDs. Corruption on a German client.
+    [1316697] = { "Zermürben", "Zerreißt das Ziel 6 Sek. lang innerlich, was alle 1 Sek. 60 Schattenschaden verursacht. Während der Kanalisierung fügen Eure Zauber 'Lebensentzug', 'Verderbnis' und 'Omen der Pein' ihren regelmäßigen Schaden 100% schneller zu." },
+    [60] = { "Verderbnis", "Verderbt das Ziel und verursacht 12 Sek. lang 40 Punkt(e) Schattenschaden." },
+    [61] = { "Судороги", "Терзает цель изнутри, нанося 60 ед. урона от темной магии раз в 1 сек. в течение 6 сек. Во время поддержания ваши эффекты \\"Вытягивание жизни\\", \\"Порча\\" и \\"Бич агонии\\", действующие на цель, наносят периодический урон на 100% быстрее." },
+    [62] = { "Calvaire", "Déchire la cible de l’intérieur pendant 6 sec, ce qui lui inflige 60 points de dégâts d’ombre toutes les 1 s. Lorsque vous canalisez ce sort, la vitesse des dégâts périodiques des effets de vos sorts Siphon de vie, Corruption et Plaie d’agonie sur la cible augmente de 100\\194\\160%." },
+    [63] = { "Arruinar", "Desgarra al objetivo por dentro durante 6 s, lo que inflige 60 p. de daño de las Sombras cada 1 s. Mientras canalizas, los efectos de Succionar vida, Corrupción y Terror de agonía sobre el objetivo infligen un 100% más rápido su daño periódico." },
+    [64] = { "Destruição", "Dilacera o alvo de dentro para fora por 6 s, causando 60 de dano de Sombra a cada 1 s. Durante a canalização, aumenta em 100% a frequência com que seus efeitos de Sifão de Vida, Corrupção e Ruína da Agonia no alvo causam dano periódico." },
+    [65] = { "괴멸", "6초 동안 대상을 내부로부터 찢어 1초마다 60의 암흑 피해를 입힙니다. 정신을 집중하는 동안 대상에게 걸린 자신의 생명력 착취, 부패, 고통의 파멸 효과가 주기적인 피해를 입히는 속도가 100%만큼 증가합니다." },
+    [66] = { "折磨", "从内部撕裂目标，在6秒内每1秒造成 60点暗影伤害。引导期间，你施加在目标身上的生命虹吸、腐蚀术和痛苦灾祸造成周期性伤害的频率提高100%。" },
+    [67] = { "折磨", "從內部撕裂目標，在6秒內每1秒造成 1,200點暗影傷害。引導期間，你施加在目標身上的生命虹吸、腐蝕術和痛苦災禍造成週期性傷害的頻率提高100％。" },
+    -- A Wrack the patterns can't read (only 2 numbers): not tracked.
+    [68] = { "Zermürben", "Zerreißt das Ziel innerlich." },
+    [69] = { "Zermürben", "Zerreißt das Ziel 6 Sek. lang innerlich, was alle 1 Sek. 60 Schattenschaden verursacht." },
     [31] = { "Nature's Grasp", "The next 1 melee attacks that strike the caster will afflict the attacker with Entangling Roots (Rank 2). Castable while shapeshifted. Lasts 45 sec." },
     [32] = { "Nature's Grasp", "The next 1 melee attacks that strike the caster will afflict the attacker with Entangling Roots (Rank 9). Lasts 45 sec." },
     [1062] = { "Entangling Roots", "Roots the target in place and causes 45 Nature damage over 15 sec. Damage caused may interrupt the effect. You may only have 1 target Rooted at a time." },
@@ -1349,6 +1363,28 @@ sim.reset(); sim.cast(43); sim.channelStart(43, 6.0); sim.advance(1.0); sim.cast
 check("  Corruption cast while Wrack is on its mob: marked too", "WRACK speeds up Corruption on mob" in sim.log(), True)
 sim.reset(); sim.cast(1); hidden_ticks(4, 3, 32)
 check("  no Wrack: Corruption learns as before", (sim.meter(1, 40), sim.learned(1)), (1, 10))
+
+# Wrack on other clients (German player, CurseForge 2026-12-13: doubled tick sizes again): only the English tooltip
+# was read and only the English name known, so Wrack made no DoT and nothing kept Corruption from learning.
+sim.reset(); sim.cast(1316697); sim.channelStart(1316697, 6.0)
+check("German Wrack (by ID): 6 ticks of 60", sim.marker(), "360 dmg from 1 DoT(s)")
+sim.reset(); sim.cast(60); hidden_ticks(2, 3, 32); sim.advance(0.5); sim.cast(1316697); sim.channelStart(1316697, 6.0)
+check("  on German Corruption's mob: Corruption not learned", (sim.meter(60, 20), sim.learned(60)), (0, None))
+check("  log says why", "WRACK speeds up Verderbnis on mob" in sim.log(), True)
+sim.reset(); sim.cast(1316697); sim.channelStart(1316697, 6.0); sim.advance(1.0); sim.cast(60)
+check("  Corruption cast while German Wrack is on its mob: marked too", "WRACK speeds up Verderbnis on mob" in sim.log(), True)
+sim.reset(); sim.cast(60); hidden_ticks(4, 3, 32)
+check("  no Wrack: German Corruption learns", (sim.meter(60, 40), sim.learned(60)), (1, 10))
+for wid, lang in ((69, "German"), (61, "Russian"), (62, "French (no-break space before %)"), (63, "Spanish"), (64, "Portuguese"),
+                  (65, "Korean"), (66, "Chinese")):
+    sim.reset(); sim.cast(wid)
+    check(f"{lang} Wrack (by name): 6 ticks of 60", sim.marker(), "360 dmg from 1 DoT(s)")
+    sim.reset(); sim.cast(1); hidden_ticks(2, 3, 32); sim.advance(0.5); sim.cast(wid)
+    check(f"  on Corruption's mob: not learned", (sim.meter(1, 20), sim.learned(1)), (0, None))
+sim.reset(); sim.cast(67)
+check("Traditional Chinese Wrack, 1,200 a tick and a full-width %", sim.marker(), "7200 dmg from 1 DoT(s)")
+sim.reset(); sim.cast(68)
+check("Wrack tooltip without its numbers: not tracked", sim.marker(), "0 dmg from 0 DoT(s)")
 
 # Arcane Missiles: each missile lands ~0.4s after its tick; the end moves with them.
 sim.reset(); sim.learn(28, 209); sim.cast(28); sim.channelStart(28, 5.0)

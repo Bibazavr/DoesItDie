@@ -42,6 +42,7 @@ local NAMES = {
     ["Rip"] = { "Разорвать" },
     ["Rupture"] = { "Рваная рана" },
     ["Siphon Life"] = { "Вытягивание жизни" },
+    ["Wrack"] = { "Судороги" }, -- Forever talent (WRACK; spell 1316697, Wowhead)
     ["Serpent Sting"] = { "Укус змеи" },
     ["Pyroblast"] = { "Огненная глыба" },
     ["Rain of Fire"] = { "Огненный ливень" },

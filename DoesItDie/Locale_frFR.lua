@@ -65,6 +65,7 @@ local NAMES = {
     ["Holy Fire"] = { "Flammes sacrées" },              -- F
     ["Rip"] = { "Déchirure" },                          -- F
     ["Siphon Life"] = { "Siphon de vie" },              -- F
+    ["Wrack"] = { "Calvaire" }, -- Forever talent (WRACK; spell 1316697, Wowhead)
     ["Serpent Sting"] = { "Morsure de serpent" },       -- F
     ["Pyroblast"] = { "Explosion pyrotechnique" },      -- F
     ["Frostfire Bolt"] = { "Trait de givrefeu" },       -- S (Forever's own spell)

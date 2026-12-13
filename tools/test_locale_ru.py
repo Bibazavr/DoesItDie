@@ -30,10 +30,11 @@ def chunk(start_marker, end_marker):
 
 
 lua = lua51.LuaRuntime(unpack_returned_tuples=True)
-track, locale = lua.execute("\n".join([
+track, locale, is_wrack, wrack_speeds = lua.execute("\n".join([
     LOCALE_PRELUDE,
     "local function isSecret(v) return false end",
-    chunk("local DEFAULT_TICK_INTERVAL", "local TICK_MATCH_WINDOW"),
+    # Up to the name-keyed tables: PROJECTILE_DOTS is among them, and NAME_TABLES stops at a missing one.
+    chunk("local DEFAULT_TICK_INTERVAL", "-- Tick intervals that differ"),
     chunk("-- Tick intervals that differ", "-- User options"),
     chunk("local function schoolFromWords",
           "---------------------------------------------------------------------------\n-- DoT tracking"),
@@ -42,13 +43,14 @@ track, locale = lua.execute("\n".join([
     return function(name, desc, comboPoints)
         if IGNORED_SPELLS[name] then return "ignored (list)" end
         local total, school, duration, stated = parseDot(desc, comboPoints)
+        if not total and WRACK.is(nil, name) then total, school, duration, stated = WRACK.read(desc) end
         if not total then return "not tracked" end
         local interval = stated or KNOWN_TICK_INTERVALS[name] or DEFAULT_TICK_INTERVAL
         school = SCHOOL_BY_NAME[name] or school
         local ticks = math.max(1, math.floor(duration / interval + 0.5))
         return string.format("%d dmg, school %d, %gs, every %gs -> %d ticks of %.1f",
             total, school, duration, interval, ticks, total / ticks)
-    end, ns.locale
+    end, ns.locale, function(name) return WRACK.is(nil, name) end, WRACK_SPEEDS
     """,
 ]))
 
@@ -199,6 +201,10 @@ CASES = [
     (13813, 'Взрывная ловушка',
      'Устанавливает огненную ловушку, которая взрывается при приближении к ней противника, нанося целям в радиусе 10 м 105 в 135 ед. урона от огня сразу и еще 150 ед. урона от огня за 20 сек. Ловушка существует 1 мин.',
      None, 'ignored (list)'),
+    # Wrack (Forever warlock talent, a channel): read by WRACK.read, as onPlayerCast does for it.
+    (1316697, 'Судороги',
+     'Терзает цель изнутри, нанося 60 ед. урона от темной магии раз в 1 сек. в течение 6 сек. Во время поддержания ваши эффекты "Вытягивание жизни", "Порча" и "Бич агонии", действующие на цель, наносят периодический урон на 100% быстрее.',
+     None, '360 dmg, school 32, 6s, every 1s -> 6 ticks of 60.0'),
 ]
 
 # Combo points, finishers and number formats the cases above don't cover.
@@ -215,6 +221,10 @@ EXTRA = [
      '1200 dmg, school 32, 12s, every 3s -> 4 ticks of 300.0'),
     ('thousands with a no-break space', track('Порча', 'Порча цели с нанесением ей 1\xa0200 ед. урона от темной магии за 12 сек.', None),
      '1200 dmg, school 32, 12s, every 3s -> 4 ticks of 300.0'),
+    ('Wrack named Судороги', is_wrack('Судороги'), True),
+    ('Wrack speeds up Вытягивание жизни', wrack_speeds['Вытягивание жизни'], True),
+    ('Wrack speeds up Порча', wrack_speeds['Порча'], True),
+    ('Wrack speeds up Бич агонии', wrack_speeds['Бич агонии'], True),
 ]
 
 if __name__ == "__main__":

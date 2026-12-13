@@ -94,6 +94,7 @@ L.SPELL_IDS = {
     ["Curse of the Elements"] = 1311677, -- Forever's own ID (what the client reported for the cast in game)
     ["Curse of Weakness"] = 702, ["Curse of Recklessness"] = 704, ["Curse of Tongues"] = 1714,
     ["Curse of Exhaustion"] = 18223,
+    ["Wrack"] = 1316697, -- Forever's warlock talent (WRACK; Wowhead's Forever database)
 }
 
 -- Gives `alias` the entry `englishName` has, in every table that has one and doesn't know `alias` yet.

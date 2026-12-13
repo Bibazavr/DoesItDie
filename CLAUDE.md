@@ -124,8 +124,13 @@ Consequences for the design:
    during the channel schedules the next half an interval later, the end doesn't move). Those extra ticks aren't
    counted, so the marker runs a little low during Wrack, and a combat where Wrack was on their mob doesn't teach them
    a size from the meter (`wrackDoubt`, `meterSkipReason`; `WRACK` in the log): the meter has the extra ticks and they
-   learned high. English names only (Wrack has no Classic ID for `L.SPELL_IDS`). Wrack's own ticks can be confused
-   with the sped-up ones (same school, hidden amounts), so its learned size may err a little.
+   learned high. Wrack is known by its spell ID (1316697, Forever's, from Wowhead) or name (`WRACK.is`: every language's
+   name, and the client's own name for the ID via `L.SPELL_IDS`); `WRACK_SPEEDS` also takes `Curse of Agony`, the key
+   spell 980's client name (Forever's Bane of Agony) is added under. Only the English tooltip is read by `parseDot`, so
+   `WRACK.read` reads it in any language (of its first three numbers that aren't a percentage: smallest the interval,
+   largest the tick, the other the duration): before, a non-English Wrack made no DoT and nothing stopped the meter
+   learning doubled sizes (German player, CurseForge 2026-12-13). Unverified in game on a non-English client.
+   Wrack's own ticks can be confused with the sped-up ones (same school, hidden amounts), so its learned size may err a little.
 2. **Combo points** are secret, so they're **counted** from builders ("Awards N combo point"), with dodges and
    misses taken back and resets on finishers and target changes (which also clear the cached reading). When the
    APIs give no number, Blizzard's combo point display is read (`displayedComboPoints`, PR #14; unverified

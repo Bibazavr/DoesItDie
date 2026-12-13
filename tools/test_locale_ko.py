@@ -29,10 +29,11 @@ def chunk(start_marker, end_marker):
 
 
 lua = lua51.LuaRuntime(unpack_returned_tuples=True)
-track, locale = lua.execute("\n".join([
+track, locale, is_wrack, wrack_speeds = lua.execute("\n".join([
     LOCALE_PRELUDE,
     "local function isSecret(v) return false end",
-    chunk("local DEFAULT_TICK_INTERVAL", "local TICK_MATCH_WINDOW"),
+    # Up to the name-keyed tables: PROJECTILE_DOTS is among them, and NAME_TABLES stops at a missing one.
+    chunk("local DEFAULT_TICK_INTERVAL", "-- Tick intervals that differ"),
     chunk("-- Tick intervals that differ", "-- User options"),
     chunk("local function schoolFromWords",
           "---------------------------------------------------------------------------\n-- DoT tracking"),
@@ -41,13 +42,14 @@ track, locale = lua.execute("\n".join([
     return function(name, desc, comboPoints)
         if IGNORED_SPELLS[name] then return "ignored (list)" end
         local total, school, duration, stated = parseDot(desc, comboPoints)
+        if not total and WRACK.is(nil, name) then total, school, duration, stated = WRACK.read(desc) end
         if not total then return "not tracked" end
         local interval = stated or KNOWN_TICK_INTERVALS[name] or DEFAULT_TICK_INTERVAL
         school = SCHOOL_BY_NAME[name] or school
         local ticks = math.max(1, math.floor(duration / interval + 0.5))
         return string.format("%d dmg, school %d, %gs, every %gs -> %d ticks of %.1f",
             total, school, duration, interval, ticks, total / ticks)
-    end, ns.locale
+    end, ns.locale, function(name) return WRACK.is(nil, name) end, WRACK_SPEEDS
     """,
 ]))
 
@@ -186,6 +188,10 @@ CASES = [
     (13813, '폭발의 덫',
      '덫을 설치합니다. 적이 다가오면 폭발하여 적에게 105 에서 135의 화염 피해를 입히고 주위 10미터 반경에 있는 모든 대상에게 20초에 걸쳐 150의 추가 화염 피해를 입힙니다. 덫은 1분 동안 지속되며, 한 개만 놓아둘 수 있습니다.',
      None, 'ignored (list)'),
+    # Wrack (Forever warlock talent, a channel): read by WRACK.read, as onPlayerCast does for it.
+    (1316697, '괴멸',
+     '6초 동안 대상을 내부로부터 찢어 1초마다 60의 암흑 피해를 입힙니다. 정신을 집중하는 동안 대상에게 걸린 자신의 생명력 착취, 부패, 고통의 파멸 효과가 주기적인 피해를 입히는 속도가 100%만큼 증가합니다.',
+     None, '360 dmg, school 32, 6s, every 1s -> 6 ticks of 60.0'),
 ]
 
 # Combo points and finishers the cases above don't cover.
@@ -195,6 +201,10 @@ EXTRA = [
     ("no combo line (Corruption)", locale.comboPointsAwarded('대상을 부패시켜 12초에 걸쳐 총 40의 암흑 피해를 입힙니다.'), None),
     ("finisher (Rip)", locale.isFinisher('마무리 일격을 시도하여 적에게 지속적인 피해를 입힙니다. 연계 점수와 전투력에 따라 피해가 증가합니다:\n \xa0 연계 점수 1점: 12초에 걸쳐 44의 피해\n \xa0 연계 점수 2점: 12초에 걸쳐 71의 피해\n \xa0 연계 점수 3점: 12초에 걸쳐 97의 피해\n \xa0 연계 점수 4점: 12초에 걸쳐 124의 피해\n \xa0 연계 점수 5점: 12초에 걸쳐 150의 피해'), True),
     ("not a finisher (Rake)", locale.isFinisher('대상을 발톱으로 할퀴어 23의 피해를 입히고 추가로 9초에 걸쳐 총 48의 피해를 입힙니다. 1의 연계 포인트가 주어집니다.'), False),
+    ('Wrack named 괴멸', is_wrack('괴멸'), True),
+    ('Wrack speeds up 생명력 착취', wrack_speeds['생명력 착취'], True),
+    ('Wrack speeds up 부패', wrack_speeds['부패'], True),
+    ('Wrack speeds up 고통의 파멸', wrack_speeds['고통의 파멸'], True),
 ]
 
 if __name__ == "__main__":

@@ -30,10 +30,11 @@ def chunk(start_marker, end_marker):
 
 
 lua = lua51.LuaRuntime(unpack_returned_tuples=True)
-track, locale = lua.execute("\n".join([
+track, locale, is_wrack, wrack_speeds = lua.execute("\n".join([
     LOCALE_PRELUDE,
     "local function isSecret(v) return false end",
-    chunk("local DEFAULT_TICK_INTERVAL", "local TICK_MATCH_WINDOW"),
+    # Up to the name-keyed tables: PROJECTILE_DOTS is among them, and NAME_TABLES stops at a missing one.
+    chunk("local DEFAULT_TICK_INTERVAL", "-- Tick intervals that differ"),
     chunk("-- Tick intervals that differ", "-- User options"),
     chunk("local function schoolFromWords",
           "---------------------------------------------------------------------------\n-- DoT tracking"),
@@ -42,13 +43,14 @@ track, locale = lua.execute("\n".join([
     return function(name, desc, comboPoints)
         if IGNORED_SPELLS[name] then return "ignored (list)" end
         local total, school, duration, stated = parseDot(desc, comboPoints)
+        if not total and WRACK.is(nil, name) then total, school, duration, stated = WRACK.read(desc) end
         if not total then return "not tracked" end
         local interval = stated or KNOWN_TICK_INTERVALS[name] or DEFAULT_TICK_INTERVAL
         school = SCHOOL_BY_NAME[name] or school
         local ticks = math.max(1, math.floor(duration / interval + 0.5))
         return string.format("%d dmg, school %d, %gs, every %gs -> %d ticks of %.1f",
             total, school, duration, interval, ticks, total / ticks)
-    end, ns.locale
+    end, ns.locale, function(name) return WRACK.is(nil, name) end, WRACK_SPEEDS
     """,
 ]))
 
@@ -134,6 +136,9 @@ FR_CASES = [
     # Finisher with NBSP in the per-combo table (tested, not re-verified in-game).
     ("Déchirure", "Coup de grâce qui inflige des dégâts sur la durée. Les dégâts augmentent avec le nombre de points de combo et votre puissance d'attaque : 1 point : 44 points de dégâts en 12 sec. 2 points : 71 points de dégâts en 12 sec. 3 points : 97 points de dégâts en 12 sec. 4 points : 124 points de dégâts en 12 sec. 5 points : 150 points de dégâts en 12 sec.",
      5, "150 dmg, school 1, 12s, every 2s -> 6 ticks of 25.0"),
+    # Wrack (Forever warlock talent, a channel): read by WRACK.read, as onPlayerCast does for it.
+    ("Calvaire", "Déchire la cible de l’intérieur pendant 6 sec, ce qui lui inflige 60 points de dégâts d’ombre toutes les 1 s. Lorsque vous canalisez ce sort, la vitesse des dégâts périodiques des effets de vos sorts Siphon de vie, Corruption et Plaie d’agonie sur la cible augmente de 100\u00a0%.",
+     None, "360 dmg, school 32, 6s, every 1s -> 6 ticks of 60.0"),
 ]
 
 
@@ -162,6 +167,9 @@ ES_CASES = [
      None, "not tracked"),
     ("Lluvia de Fuego", "Invoca una lluvia de fuego que inflige 42 p. de daño de Fuego durante 8 s.", None, "ignored (list)"),
     ("Despelleje mental", "Asalta la mente del objetivo, causando 75 p. de daño de las Sombras durante 3 s.", None, "75 dmg, school 32, 3s, every 1s -> 3 ticks of 25.0"),
+    # Wrack (Forever warlock talent, a channel): read by WRACK.read, as onPlayerCast does for it.
+    ("Arruinar", "Desgarra al objetivo por dentro durante 6 s, lo que inflige 60 p. de daño de las Sombras cada 1 s. Mientras canalizas, los efectos de Succionar vida, Corrupción y Terror de agonía sobre el objetivo infligen un 100% más rápido su daño periódico.",
+     None, "360 dmg, school 32, 6s, every 1s -> 6 ticks of 60.0"),
 ]
 
 # Combo points, finishers and name lookups the cases above don't cover.
@@ -177,6 +185,14 @@ EXTRA = [
     ("es finisher (Destripar)", locale.isFinisher("Remate que inflige daño en el tiempo."), True),
     ("es not a finisher", locale.isFinisher("Corrompe al objetivo."), False),
     ("en finisher still English", locale.isFinisher("Finishing move that causes damage over time."), False),
+    ('Wrack named Calvaire', is_wrack('Calvaire'), True),
+    ('Wrack speeds up Siphon de vie', wrack_speeds['Siphon de vie'], True),
+    ('Wrack speeds up Corruption', wrack_speeds['Corruption'], True),
+    ("Wrack speeds up Plaie d'agonie", wrack_speeds["Plaie d'agonie"], True),
+    ('Wrack named Arruinar', is_wrack('Arruinar'), True),
+    ('Wrack speeds up Succionar vida', wrack_speeds['Succionar vida'], True),
+    ('Wrack speeds up Corrupción', wrack_speeds['Corrupción'], True),
+    ('Wrack speeds up Terror de agonía', wrack_speeds['Terror de agonía'], True),
 ]
 
 if __name__ == "__main__":
