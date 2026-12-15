@@ -88,6 +88,20 @@ local IGNORED_SPELLS = {
 -- first plausible unmatched tick of its school while it's armed. See springTrap.
 local TRAP_DOTS = { ["Immolation Trap"] = true }
 
+-- Casts that leave a different DoT when they land (the DoT is never cast itself). Mongoose Bite and the Survival
+-- talent Lacerating Strikes ("Your Mongoose Bite also causes the target to Bleed for damage over 21 sec equal to
+-- 40% of the damage done by Mongoose Bite") leave Lacerating Strikes (1310536, Physical, 21 s, 3 s ticks); each
+-- Bite refreshes it. Its tooltip ("7 damage over 21 sec", 1 per tick) is the base, not the 40%; the real size is
+-- learned from the meter after fights (it has a row of its own). English cast name only.
+local TRIGGERED_DOTS = {
+    ["Mongoose Bite"] = { dot = 1310536, talent = "Lacerating Strikes" },
+}
+
+-- Those bleeds' tooltips are only a base, far below the real size (the 40% of the Bite hit): their meter totals
+-- must not be rejected as "far from the description" (learnFromMeter).
+local BASE_ONLY_DESCRIPTIONS = {}
+for _, trigger in pairs(TRIGGERED_DOTS) do BASE_ONLY_DESCRIPTIONS[trigger.dot] = true end
+
 -- DoTs that stack on one mob, with their stack cap: each cast adds an application. Seen in-game on Forever
 -- (Lacerate, log 93290.7 and 92550.3, 2026-11-13): a new stack keeps the running tick rhythm (hits stayed on the
 -- first cast's 3s beat through four recasts) and refreshes the duration. Re-anchoring on each recast lost every
@@ -188,6 +202,7 @@ local TALENT = {
         { name = "Shadow and Flame", class = "WARLOCK", perRank = 0.04, ranks = 5, kind = "buff", duration = 20,
             triggers = { ["Conflagrate"] = 32, ["Shadowburn"] = 4 } },
         { name = "Improved Kidney Shot", class = "ROGUE", perRank = 0.05, ranks = 2, kind = "amplifier" },
+        { name = "Lacerating Strikes", class = "HUNTER", perRank = 0, ranks = 1, kind = "trigger" },
     },
     -- `school`: the buff raises that school's damage (exact mask); `spells`: every school but Physical.
     casts = {
@@ -244,6 +259,7 @@ local DEATH_MARK = {
 -- The name-keyed tables also answer to the names of every registered language, and on ADDON_LOADED to the names
 -- this client reports for them (Locale.lua).
 local NAME_TABLES = { KNOWN_TICK_INTERVALS, TICK_SHAPES, SCHOOL_BY_NAME, IGNORED_SPELLS, PROJECTILE_DOTS, TRAP_DOTS,
+    TRIGGERED_DOTS,
     STACKING_DOTS, BREAKABLE_ROOTS, GRASP.spells, DAMAGE_AMPLIFIERS, HEMORRHAGE_AFFECTS, WRACK.names, WRACK_SPEEDS,
     DEATH_MARK.names, DEATH_MARK.doubled,
     DAMAGE_AMPLIFIERS["Kidney Shot"].affects, TALENT.list[2].counts, TALENT.list[2].affects, TALENT.list[4].triggers,
@@ -2167,6 +2183,36 @@ function DEATH_MARK.cast(key, spellID, name, desc)
     return key, false
 end
 
+-- Mongoose Bite + Lacerating Strikes (see TRIGGERED_DOTS): the bite leaves the bleed, which is never cast itself.
+-- Its tooltip sizes the base (errs low); the real 40% of the hit is learned from the meter after fights.
+local function onTriggeredCast(trigger, key, spellID, name)
+    local def = TALENT.def(trigger.talent)
+    if not def or TALENT.rank(def) <= 0 or not key then return end
+    local okDot, dotName, dotDesc = pcall(spellNameAndDescription, trigger.dot)
+    if not okDot or not dotName or isSecret(dotName) then return end
+    local total, school, duration, statedInterval = parseDot(dotDesc, 1)
+    if not total then return end
+    local now = GetTime()
+    dotsByTarget[key] = dotsByTarget[key] or {}
+    local previous = dotsByTarget[key][dotName]
+    local dot = newDot(trigger.dot, trigger.dot, dotName, total, school, duration, statedInterval, now)
+    dot.name, dot.targetKey = dotName, key
+    dotsByTarget[key][dotName] = dot
+    lastDotCast = { key = key, name = dotName, dot = dot, previous = previous, at = now }
+    tallyCast(dot, 0)
+    dot.unsure = not db.ticks[trigger.dot]
+    trace(string.format("CAST %s (id %d) from %s: %d dmg over %ss, school %d, tick every %ss, per-tick %s", dotName,
+        trigger.dot, name, total, duration, dot.school, dot.interval,
+        db.ticks[trigger.dot] and ("learned " .. db.ticks[trigger.dot]) or "from description"))
+    local avoided = avoidJustBefore(key, true)
+    if avoided and removeAvoidedDot(lastDotCast, avoided.action, avoided.school) then
+        lastDotCast = nil
+        if dotsByTarget[key] and dotsByTarget[key][dotName] == dot then return key, isWaiting(dot) end
+        return nil
+    end
+    return key, isWaiting(dot)
+end
+
 local function onPlayerCast(spellID, castGUID)
     local key = castTargetKey(castGUID)
     local ok, name, desc = pcall(spellNameAndDescription, spellID)
@@ -2183,6 +2229,7 @@ local function onPlayerCast(spellID, castGUID)
     if GRASP.spells[name] then return GRASP.arm(spellID, name, desc) end
     TALENT.onCast(name, desc, GetTime())
     if DEATH_MARK.is(spellID, name) then return DEATH_MARK.cast(key, spellID, name, desc) end
+    if TRIGGERED_DOTS[name] then return onTriggeredCast(TRIGGERED_DOTS[name], key, spellID, name) end
     if IGNORED_SPELLS[name] then return end
     local isFinisher = isFinisherDescription(desc)
     local comboPoints, comboSource
@@ -2774,7 +2821,10 @@ local LEARN_WEIGHT_CAP = 20             -- older fights count as at most this ma
 
 -- Why a key isn't learned from this combat, or nil. "" skips quietly (nothing was counted).
 local function meterSkipReason(key, t, counted, totals, keysPerSpell)
-    if t.factors < LEARN_MIN_FACTORS then
+    -- A base-only tooltip (see BASE_ONLY_DESCRIPTIONS) is no size at all: one tick of the meter's own row already
+    -- is the real one, and short kills often land only that one.
+    local minFactors = BASE_ONLY_DESCRIPTIONS[t.spellID] and 1 or LEARN_MIN_FACTORS
+    if t.factors < minFactors then
         return t.ticks > 0 and string.format("only %d tick(s) counted", t.ticks) or ""
     end
     if counted.readable[key] then return "a readable tick already taught it" end
@@ -2824,7 +2874,7 @@ local function learnFromMeter(spells, counted)
             local critFactors = (t.critFactors or 0)
                 + (t.unknownFactors or 0) * CRIT.rate(t.name, t.school)
             local ratio = total / (direct + t.descTick * (t.factors + critFactors * extra))
-            if ratio < LEARN_RATIO_MIN or ratio > LEARN_RATIO_MAX then
+            if not BASE_ONLY_DESCRIPTIONS[t.spellID] and (ratio < LEARN_RATIO_MIN or ratio > LEARN_RATIO_MAX) then
                 trace(string.format("LEARN %s skipped: meter %d over %d tick(s) is %.2fx the description", name,
                     total, t.ticks, ratio))
             else

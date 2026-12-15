@@ -71,7 +71,7 @@ function UnitClass() return playerClass, playerClass end
 -- ranks by name (api.talents).
 local talentRank
 local otherTalents = {}
-local TREE = { "Ferocity", "Rend and Tear", "Soul Siphon", "Fire Power", "Shadow and Flame", "Improved Kidney Shot" }
+local TREE = { "Ferocity", "Rend and Tear", "Soul Siphon", "Fire Power", "Shadow and Flame", "Improved Kidney Shot", "Lacerating Strikes" }
 function GetNumTalentTabs() if talentRank then return 1 end end
 function GetNumTalents(tab) return #TREE end
 function GetTalentInfo(tab, index)
@@ -109,6 +109,8 @@ local SPELLS = {
     [23] = { "Rip", "Finishing move that causes damage over time. 1 point : 420 damage over 12 sec. 5 points: 1,200 damage over 12 sec." },
     [24] = { "Immolate", "Burns the enemy for 1,050 Fire damage and then an additional 400 Fire damage over 15 sec." },
     [25] = { "Scorpid Poison", "Stings an enemy for 10 Nature damage over 10 sec. Effect can stack up to 5 times." },
+    [14270] = { "Mongoose Bite", "Counterattack the enemy for melee weapon damage plus 37. Can only be performed after you dodge." },
+    [1310536] = { "Lacerating Strikes", "Wounds the target causing them to bleed for 7 damage over 21 sec." },
     -- Channels (Forever's tooltips).
     [26] = { "Drain Life", "Transfers 51 health every 1 second from the target to the caster. Lasts 5 sec." },
     [27] = { "Mind Flay", "Assault the target's mind with Shadow energy, causing 390 Shadow damage over 3 sec and slowing their movement speed by 50%." },
@@ -1851,6 +1853,34 @@ sim.reset(); base = sim.time(); sim.playerClass("WARLOCK"); sim.learn(5, 15); si
 at(1.0); sim.target("other"); at(31.5); sim.target("mob"); sim.cast(5); at(34.5); sim.hit(16, 1)
 check("A forgotten Curse of the Elements doesn't stop learning a Physical DoT (Rend): 16",
       ("FORGET" in sim.log(), sim.learned(5)), (True, 16))
+
+# 5. Mongoose Bite + Lacerating Strikes (hunter talent): the Bite leaves the bleed, refreshed not stacked; a dodged
+# Bite leaves nothing, and without the talent the Bite leaves nothing.
+sim.reset(); sim.playerClass("HUNTER"); sim.talents("Lacerating Strikes", 1); sim.cast(14270)
+check("Lacerating Strikes: the Bite leaves its bleed", sim.marker(), "7 dmg from 1 DoT(s)")
+sim.cast(14270)
+check("  a second Bite refreshes it (no stack)", sim.marker(), "7 dmg from 1 DoT(s)")
+sim.reset(); sim.playerClass("HUNTER"); sim.talents("Lacerating Strikes", 1); sim.cast(14270); sim.advance(0.05); sim.avoid("DODGE", 1)
+check("Lacerating Strikes: a dodged Bite leaves nothing", sim.marker(), "0 dmg from 0 DoT(s)")
+sim.reset(); sim.playerClass("HUNTER"); sim.cast(14270)
+check("  without the talent the Bite leaves nothing", sim.marker(), "0 dmg from 0 DoT(s)")
+sim.reset(); sim.playerClass("HUNTER"); sim.talents("Lacerating Strikes", 1); sim.learn(1310536, 10); sim.cast(14270)
+check("  a learned tick size is used (7 ticks x 10)", sim.marker(), "70 dmg from 1 DoT(s)")
+# Its tooltip is only a base ("7 damage over 21 sec"): the meter teaches a size far above it (the 40% of the Bite hit).
+sim.reset(); sim.playerClass("HUNTER"); sim.talents("Lacerating Strikes", 1); sim.cast(14270)
+sim.advance(3.05); sim.hiddenHit(1)
+sim.advance(3.0); sim.hiddenHit(1)
+counted = sim.endCombat()
+check("Lacerating Strikes: meter learns a size far from the base", sim.meterFor(counted, 1310536, 40), 1)
+check("  per tick learned (40 over 2)", sim.learned(1310536), 20)
+sim.cast(14270)
+check("  the next Bite sizes from the learned tick (7 x 20)", sim.marker(), "140 dmg from 1 DoT(s)")
+# Short kills land one tick only: for a base-only tooltip that one tick of the meter's own row is enough.
+sim.reset(); sim.playerClass("HUNTER"); sim.talents("Lacerating Strikes", 1); sim.cast(14270)
+sim.advance(3.05); sim.hiddenHit(1)
+counted = sim.endCombat()
+check("Lacerating Strikes: one tick is enough to learn a base-only bleed", sim.meterFor(counted, 1310536, 9), 1)
+check("  per tick learned (9 over 1)", sim.learned(1310536), 9)
 
 print(f"\n{'all passed' if not failures else str(failures) + ' FAILED'}")
 if failures:
