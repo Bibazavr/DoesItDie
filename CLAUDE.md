@@ -96,6 +96,14 @@ Consequences for the design:
    A `UNIT_AURA` on the target while it's armed previews it there (`startTrapPreview`), dropped when no first tick
    follows. Only within the trap's minute, and once per mob per trap: a pet's debuff (Demoralizing Screech every
    10s) otherwise flashed the trap's damage on the mob being fought.
+   **Lacerating Strikes** (`TRIGGERED_DOTS`): the Survival hunter talent makes Mongoose Bite apply its bleed (spell
+   1310536, Physical, 21 s, 3 s ticks) without casting it. A Mongoose Bite cast while the talent is read
+   (`TALENT.list`, kind `trigger`) puts the bleed on the cast's target, refreshed by the next Bite; a dodged Bite
+   leaves none (`lastDotCast`). Its tooltip's "7 damage over 21 sec" is the base, not the 40% of the hit: the
+   meter has a row of its own, so the real per-tick size is learned after fights (in-game 2026-12-14: Mongoose
+   Bite 147 / Lacerating Strikes 35, 539 / 75); its meter totals are exempt from the "far from the description"
+   guard (`BASE_ONLY_DESCRIPTIONS`), since 40% of a Bite is far above the base, and one tick is enough to teach
+   it (short kills often land only one). English cast name only.
    **Nature's Grasp** (`GRASP`) arms like a trap: the buff, not the player, casts its Entangling Roots on the next
    mob that strikes you in melee. The next Physical WOUND/ABSORB/BLOCK on `"player"` (UNIT_COMBAT) is the trigger:
    the roots show on the target at once (`trapPreview`) and the Nature tick one interval later confirms them there,
@@ -414,6 +422,9 @@ Known limitations:
   stacks are part of `tickShape`'s factor), so meter-learned sizes that stay level across fights with different
   stack counts confirm it. The partial tick at the very end of a refreshed Lacerate isn't counted (errs low).
 - Extra combo points from crits (Primal Fury, Seal Fate) aren't counted, so estimates err low.
+- Hunter **Lacerating Strikes**: the bleed's tooltip is a base ("7 damage over 21 sec", 1 per tick), so until a
+  fight teaches its size from the meter the estimate is far too low. Each Mongoose Bite replaces the bleed (it
+  does not stack), and the meter's per-fight total depends on how long each one ran.
 - Hunter **Black Arrow** (Forever reuses Classic's "150 Shadow damage and draining 150 mana over 30 sec")
   isn't tracked; its tick behavior is unverified.
 - Healing on the target isn't accounted for (by design).
